@@ -135,6 +135,30 @@ static int dfu_send_msg(struct nrfu_data_t *p, struct dfu_msg_t *msg)
 	return serial_send(p->serial_fd, &end_byte, 1);
 }
 
+static size_t slip_decode(uint8_t *data, size_t length)
+{
+	size_t i, n = 0;
+
+	for (i = 0; i < length; i++) {
+		if (data[i] != SLIP_BYTE_ESC) {
+			data[n++] = data[i];
+			continue;
+		}
+
+		if (++i == length)
+			return 0;
+
+		if (data[i] == SLIP_BYTE_ESC_END)
+			data[n++] = SLIP_BYTE_END;
+		else if (data[i] == SLIP_BYTE_ESC_ESC)
+			data[n++] = SLIP_BYTE_ESC;
+		else
+			return 0;
+	}
+
+	return n;
+}
+
 static int dfu_get_response(struct nrfu_data_t *p, enum dfu_opcode opcode, struct dfu_msg_t *msg)
 {
 	size_t resp_length;
@@ -153,6 +177,8 @@ static int dfu_get_response(struct nrfu_data_t *p, enum dfu_opcode opcode, struc
 			dfu_log(NRFU_LOG_LEVEL_DEBUG, "\n");
 	}
 	dfu_log(NRFU_LOG_LEVEL_DEBUG, "\n");
+
+	resp_length = slip_decode(msg->data, resp_length);
 
 	if (resp_length < 3) {
 		dfu_log(NRFU_LOG_LEVEL_ERROR, "Response too short: %zu\n", resp_length);
